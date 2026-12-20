@@ -32,7 +32,7 @@ The first preview cell provides `wordform_pre_tokenizer_markers()`, the canonica
 special_tokens = ["[PAD]", "[END]", "[CLS]", "[SEP]", "[UNK]", "[MASK]"] + wordform_pre_tokenizer_markers()
 ```
 
-At inference the decoded text still contains the markers as whole tokens; `restore` then converts them back to readable text.
+At inference the decoded text still contains the markers as whole tokens; `restore` then converts them back to readable text. Because the markers are special tokens, every reserved marker string in decoded text is a genuine marker — literal marker text from the corpus is protected by `[ESC]`, and anything not in the reserved list (like `[FOO]`) is ordinary text and stays. The decoder accepts markers in any order around a word when the result is unambiguous (`[NOBLANK][V1SG] heißen` and `[V1SG][NOBLANK] heißen` are equivalent) and drops a dangling `[NOBLANK]`.
 
 ## How it fits into training
 

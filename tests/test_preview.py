@@ -178,6 +178,52 @@ class RestoreEdgeTests(unittest.TestCase):
         self.assertEqual(restore("[FOO]bar"), "[FOO]bar")
 
 
+class RestoreModelOutputTests(unittest.TestCase):
+    """Model-generated prepared text with permuted or dangling markers."""
+
+    CASES = [
+        (
+            "[CAP][NOBLANK] wie [V2SG] heißen Du? [NOBLANK] Ich [V1SG] heißen GPT.",
+            "Wie heißt Du? Ich heiße GPT.",
+        ),
+        (
+            "[CAP][NOBLANK] was ist Dein Name? [NOBLANK] Mein Name ist GPT.",
+            "Was ist Dein Name? Mein Name ist GPT.",
+        ),
+        (
+            "[CAP][NOBLANK] was ist mein Name? [NOBLANK] Dein Name ist Peter.",
+            "Was ist mein Name? Dein Name ist Peter.",
+        ),
+        (
+            "[CAP][NOBLANK] wie ist Dein Name? [NOBLANK] Mein Name ist GPT.",
+            "Wie ist Dein Name? Mein Name ist GPT.",
+        ),
+        (
+            "[CAP][NOBLANK] wie heißt GPT? [NOBLANK] Ich [V1SG] heißen GPT.",
+            "Wie heißt GPT? Ich heiße GPT.",
+        ),
+        # [NOBLANK] before the marker run instead of after it
+        (
+            "[NOBLANK] Wer bist Du? [NOBLANK][V1SG] heißen GPT.",
+            "Wer bist Du? heiße GPT.",
+        ),
+        # dangling [NOBLANK] before punctuation is dropped
+        ("[CAP][NOBLANK] wie alt bist Du? [NOBLANK].", "Wie alt bist Du? ."),
+        # repeated words, trailing dangling [NOBLANK]
+        (
+            "[NOBLANK] Wo wohnst Du? [NOBLANK] was ist Dein Name?"
+            " [NOBLANK] wie [NOBLANK] wie [NOBLANK] wie [NOBLANK]",
+            "Wo wohnst Du? was ist Dein Name? wie wie wie ",
+        ),
+        ("[NOBLANK] 123456 [NOBLANK] Ich [V1SG] heißen GPT.", "123456 Ich heiße GPT."),
+    ]
+
+    def test_model_output(self):
+        for prepared, expected in self.CASES:
+            with self.subTest(prepared=prepared):
+                self.assertEqual(restore(prepared), expected)
+
+
 class MarkersFunctionTests(unittest.TestCase):
     """The reserved marker list is what the BPE tokenizer must special-case."""
 
