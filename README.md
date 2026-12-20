@@ -15,12 +15,14 @@ Both verb forms share the German infinitive `heißen`. `[V2SG]` and `[V1SG]` tel
 
 ## Try the notebook preview
 
-The preview uses Python 3.11 and the standard library.
+The preview uses Python 3.11 or newer and the standard library.
 
 1. Copy [01_normalize.py](preview/01_normalize.py) into the first Python cell and run it.
-2. Copy [02_restore_and_try.py](preview/02_restore_and_try.py) into the second cell and run it. It prints three prepared JSONL examples and checks that every question and answer round-trips exactly.
+2. Copy [02_restore_and_try.py](preview/02_restore_and_try.py) into the second cell and run it. It prints five prepared JSONL examples and checks that every question and answer round-trips exactly.
 
-Use `normalize(text)` and `restore(text)` on individual text fields. The preview handles `Wie` and `Was` at the start of a field and the verb forms in `Ich heiße` and `heißt Du`. It preserves whitespace and escapes literal markers so they survive a round trip.
+Use `normalize(text)` and `restore(text)` on individual text fields. The preview handles `Wie` and `Was` at the start of a field and the verb forms in `Ich heiße` and `heißt Du`; those verb rules only fire in exactly those contexts, so `heißt das` or a capital `Heißt Du?` stay unchanged. It preserves whitespace and escapes literal markers so they survive a round trip — the last two JSONL examples contain literal markers to show this.
+
+Run the unit tests with `python3 -m unittest discover -s tests` from the repository root.
 
 ## How it fits into training
 

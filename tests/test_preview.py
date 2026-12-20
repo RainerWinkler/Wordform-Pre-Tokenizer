@@ -1,0 +1,149 @@
+"""Unit tests for the notebook preview cells in preview/.
+
+Run from the repository root with: python3 -m unittest discover -s tests
+"""
+import contextlib
+import io
+import json
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+PREVIEW_DIR = REPO_ROOT / "preview"
+
+
+def load_preview():
+    """Load both notebook cells into one shared namespace, like a notebook run."""
+    namespace = {}
+    for name in ("01_normalize.py", "02_restore_and_try.py"):
+        code = (PREVIEW_DIR / name).read_text(encoding="utf-8")
+        # The second cell prints its examples; keep test output clean.
+        with contextlib.redirect_stdout(io.StringIO()):
+            exec(compile(code, name, "exec"), namespace)
+    return namespace
+
+
+PREVIEW = load_preview()
+normalize = PREVIEW["normalize"]
+restore = PREVIEW["restore"]
+
+ROUND_TRIP_CASES = [
+    # README / demo examples
+    "Wie heißt Du?",
+    "Was ist Dein Name?",
+    "Was ist mein Name?",
+    "Ich heiße GPT.",
+    # literal markers must survive via [ESC] escaping
+    "[CAP] wörtlich",
+    "Text mit [V1SG]heißen drin",
+    "[ESC][CAP] schon escaped",
+    "Wie [CAP] und [V2SG] Marker",
+    "Was ist [CAP]?",
+    "Wie heißt Du? [ESC]",
+    "Zwei [V2SG] Marker.",
+    # whitespace and empty input
+    "  Wie heißt Du?",
+    "",
+    # near-misses that must stay untouched
+    "wie heißt du?",
+    "Heißt Du?",
+    "Wie heißt das?",
+    "ich heiße GPT.",
+    "WIESO heißt Du das?",
+    "Willi heißt Du?",
+    "Das ist, was ich meine.",
+    "Häuser mit drei haus",
+    # marker alone at the end of a field
+    "[CAP]",
+    # both verb rules in one sentence
+    "Ich heiße und wie heißt Du?",
+]
+
+PASS_THROUGH_CASES = [
+    "",
+    "wie heißt du?",
+    "Heißt Du?",
+    "ich heiße GPT.",
+    "Das ist, was ich meine.",
+    "Häuser mit drei haus",
+    "WIESO",
+    "Willi",
+]
+
+
+class GoldenNormalizeTests(unittest.TestCase):
+    """Pin the exact prepared representation of the README examples."""
+
+    def test_readme_examples(self):
+        self.assertEqual(normalize("Wie heißt Du?"), "[CAP]wie [V2SG]heißen Du?")
+        self.assertEqual(normalize("Ich heiße GPT."), "Ich [V1SG]heißen GPT.")
+        self.assertEqual(normalize("Was ist Dein Name?"), "[CAP]was ist Dein Name?")
+
+    def test_literal_markers_are_escaped(self):
+        self.assertEqual(normalize("[CAP] wörtlich"), "[ESC][CAP] wörtlich")
+        self.assertEqual(
+            normalize("[ESC][CAP] x"), "[ESC][ESC][ESC][CAP] x"
+        )
+
+
+class RoundTripTests(unittest.TestCase):
+    """restore(normalize(text)) == text for every supported and edge case."""
+
+    def test_round_trip(self):
+        for case in ROUND_TRIP_CASES:
+            with self.subTest(case=case):
+                self.assertEqual(restore(normalize(case)), case)
+
+
+class PassThroughTests(unittest.TestCase):
+    """Unsupported text must pass through normalize unchanged."""
+
+    def test_pass_through(self):
+        for case in PASS_THROUGH_CASES:
+            with self.subTest(case=case):
+                self.assertEqual(normalize(case), case)
+
+
+class RestoreEdgeTests(unittest.TestCase):
+    """restore preserves marker sequences it cannot interpret."""
+
+    def test_known_forms(self):
+        self.assertEqual(restore("[CAP]wie"), "Wie")
+        self.assertEqual(restore("[V2SG]heißen Du?"), "heißt Du?")
+        self.assertEqual(restore("[ESC][CAP]"), "[CAP]")
+
+    def test_unknown_sequences_preserved(self):
+        self.assertEqual(restore("[CAP]"), "[CAP]")
+        self.assertEqual(restore("[CAP][V2SG]heißen"), "[CAP][V2SG]heißen")
+        self.assertEqual(restore("[FOO]bar"), "[FOO]bar")
+
+
+class DemoExamplesTests(unittest.TestCase):
+    """Every JSONL line in the second cell must round-trip in both fields."""
+
+    def test_demo_examples_round_trip(self):
+        lines = PREVIEW["example_jsonl"].splitlines()
+        self.assertEqual(len(lines), 5)
+        for line in lines:
+            with self.subTest(line=line):
+                original = json.loads(line)
+                for field in ("question", "answer"):
+                    self.assertEqual(
+                        restore(normalize(original[field])), original[field]
+                    )
+
+
+class ReproducibilityTests(unittest.TestCase):
+    """Identical input must give byte-identical output on every run."""
+
+    def test_normalize_is_deterministic(self):
+        text = "Wie heißt Du? Ich heiße [CAP] und [ESC] mal."
+        self.assertEqual(normalize(text), normalize(text))
+
+    def test_restore_is_deterministic(self):
+        prepared = normalize("Wie heißt Du? Ich heiße [CAP] mal.")
+        self.assertEqual(restore(prepared), restore(prepared))
+
+
+if __name__ == "__main__":
+    unittest.main()
