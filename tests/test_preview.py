@@ -57,6 +57,20 @@ ROUND_TRIP_CASES = [
     "[CAP]",
     # both verb rules in one sentence
     "Ich heiße und wie heißt Du?",
+    # multi-line text: each line is processed independently
+    "Wie heißt Du? Ich heiße GPT.\nWas ist Dein Name? Mein Name ist GPT.\nWas ist mein Name? Dein Name ist Peter.",
+    "Hallo.\nWas ist los?",
+    "Das ist alles,\nwas ich sage.",
+    "\nWie geht es?",
+    "a\n\n  Was ist los?",
+    "Wie\nWas",
+    "Ende.\n",
+    "xWie\nWas",
+    "Zeile mit [CAP]\nUnd [V1SG] Marker\nWie geht es?",
+    "Ich\nheiße",
+    "Er sagt: heißt\nDu kommst?",
+    "\n",
+    "Zeile mit \r\nWindows-Ende\nWas?",
 ]
 
 PASS_THROUGH_CASES = [
@@ -93,6 +107,31 @@ class RoundTripTests(unittest.TestCase):
         for case in ROUND_TRIP_CASES:
             with self.subTest(case=case):
                 self.assertEqual(restore(normalize(case)), case)
+
+
+class MultiLineTests(unittest.TestCase):
+    """Multi-line input: every line start is a field start, rules stay per line."""
+
+    CORPUS = (
+        "Wie heißt Du? Ich heiße GPT.\n"
+        "Was ist Dein Name? Mein Name ist GPT.\n"
+        "Was ist mein Name? Dein Name ist Peter."
+    )
+    EXPECTED = (
+        "[CAP]wie [V2SG]heißen Du? Ich [V1SG]heißen GPT.\n"
+        "[CAP]was ist Dein Name? Mein Name ist GPT.\n"
+        "[CAP]was ist mein Name? Dein Name ist Peter."
+    )
+
+    def test_corpus_golden(self):
+        self.assertEqual(normalize(self.CORPUS), self.EXPECTED)
+        self.assertEqual(restore(self.EXPECTED), self.CORPUS)
+
+    def test_rules_do_not_cross_line_boundaries(self):
+        self.assertEqual(normalize("Ich\nheiße"), "Ich\nheiße")
+        self.assertEqual(
+            normalize("Er sagt: heißt\nDu kommst?"), "Er sagt: heißt\nDu kommst?"
+        )
 
 
 class PassThroughTests(unittest.TestCase):

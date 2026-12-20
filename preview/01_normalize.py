@@ -21,13 +21,18 @@ RULE_MARKER_PATTERN = "|".join(re.escape(marker) for marker in RULE_MARKERS)
 RESERVED_MARKER_PATTERN = RULE_MARKER_PATTERN + "|" + re.escape(ESCAPE_MARKER)
 
 
-def normalize(text):
-    """Prepare one text field for the preview tokenizer."""
-    text = re.sub(RESERVED_MARKER_PATTERN, ESCAPE_MARKER + r"\g<0>", text)
-    text = CAP_PATTERN.sub(
-        lambda match: match[1] + CAP_MARKER + CAP_FORMS[match[2]], text
+def normalize_line(line):
+    """Prepare one line; no rule may cross a line boundary."""
+    line = re.sub(RESERVED_MARKER_PATTERN, ESCAPE_MARKER + r"\g<0>", line)
+    line = CAP_PATTERN.sub(
+        lambda match: match[1] + CAP_MARKER + CAP_FORMS[match[2]], line
     )
     for rule in VERB_RULES:
         pattern = "(" + rule.prefix + ")" + re.escape(rule.form) + rule.suffix
-        text = re.sub(pattern, r"\g<1>" + rule.marker + VERB_BASE, text)
-    return text
+        line = re.sub(pattern, r"\g<1>" + rule.marker + VERB_BASE, line)
+    return line
+
+
+def normalize(text):
+    """Prepare a text field; each line is processed independently."""
+    return "\n".join(normalize_line(line) for line in text.split("\n"))

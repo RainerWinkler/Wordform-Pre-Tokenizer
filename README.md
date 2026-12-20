@@ -20,7 +20,7 @@ The preview uses Python 3.11 or newer and the standard library.
 1. Copy [01_normalize.py](preview/01_normalize.py) into the first Python cell and run it.
 2. Copy [02_restore_and_try.py](preview/02_restore_and_try.py) into the second cell and run it. It prints five prepared JSONL examples and checks that every question and answer round-trips exactly.
 
-Use `normalize(text)` and `restore(text)` on individual text fields. The preview handles `Wie` and `Was` at the start of a field and the verb forms in `Ich heiße` and `heißt Du`; those verb rules only fire in exactly those contexts, so `heißt das` or a capital `Heißt Du?` stay unchanged. It preserves whitespace and escapes literal markers so they survive a round trip — the last two JSONL examples contain literal markers to show this.
+Use `normalize(text)` and `restore(text)` on individual text fields. Multi-line text works directly: `normalize` splits on newlines and processes each line independently, so `Wie` and `Was` are handled at the start of every line and no rule crosses a line boundary. Within a line, the preview also handles the verb forms in `Ich heiße` and `heißt Du`; those verb rules only fire in exactly those contexts, so `heißt das` or a capital `Heißt Du?` stay unchanged. It preserves whitespace and escapes literal markers so they survive a round trip — the last two JSONL examples contain literal markers to show this.
 
 Run the unit tests with `python3 -m unittest discover -s tests` from the repository root.
 
