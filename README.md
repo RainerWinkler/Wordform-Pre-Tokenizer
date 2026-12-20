@@ -1,0 +1,29 @@
+# Wordform Pre-Tokenizer
+
+Wordform Pre-Tokenizer prepares training text for very small language models. It represents selected spellings and inflected forms as shared text plus explicit markers. A deterministic converter uses those markers to recover the original wording.
+
+The experiment asks whether handling predictable spelling and inflection in Python lets a small model learn from the same corpus with less compute at comparable quality. That benefit needs to be measured against training directly on the original text.
+
+## Example
+
+| Original text | Prepared text |
+| --- | --- |
+| `Wie heißt Du?` | `[CAP]wie [V2SG]heißen Du?` |
+| `Ich heiße GPT.` | `Ich [V1SG]heißen GPT.` |
+
+Both verb forms share the German infinitive `heißen`. `[V2SG]` and `[V1SG]` tell the converter which inflected form to restore, and `[CAP]` restores the capital `W` in `Wie`.
+
+## Try the notebook preview
+
+The preview uses Python 3.11 and the standard library.
+
+1. Copy [01_normalize.py](preview/01_normalize.py) into the first Python cell and run it.
+2. Copy [02_restore_and_try.py](preview/02_restore_and_try.py) into the second cell and run it. It prints three prepared JSONL examples and checks that every question and answer round-trips exactly.
+
+Use `normalize(text)` and `restore(text)` on individual text fields. The preview handles `Wie` and `Was` at the start of a field and the verb forms in `Ich heiße` and `heißt Du`. It preserves whitespace and escapes literal markers so they survive a round trip.
+
+## How it fits into training
+
+Normalize the corpus first, then train a separate ByteLevel BPE tokenizer on the prepared text. At inference, normalize inputs the same way and call `restore` after BPE decoding. The decoded text must still contain the markers so `restore` can read them.
+
+For the experiment, compare against plain ByteLevel BPE on the same corpus. The comparison should account for token counts, model quality, and the cost of running the converter.
