@@ -5,8 +5,11 @@ import json
 RESTORE_FORMS = {(CAP_MARKER, base): form for form, base in CAP_FORMS.items()}
 RESTORE_FORMS.update({(rule.marker, VERB_BASE): rule.form for rule in VERB_RULES})
 RESTORE_PATTERN = re.compile(
-    re.escape(ESCAPE_MARKER) + "(?P<literal>" + RESERVED_MARKER_PATTERN + ")"
-    + "|(?P<markers>(?:" + RULE_MARKER_PATTERN + r")+)(?P<base>\w*)"
+    re.escape(ESCAPE_MARKER) + r"(?P<literal>" + RESERVED_MARKER_PATTERN + r")"
+    + r"|(?P<markers>(?:" + RULE_MARKER_PATTERN + r")+)(?P<noblank>"
+    + re.escape(NOBLANK_MARKER) + r")? (?P<spaced_base>\w+)"
+    + r"|(?P<noblank_alone>" + re.escape(NOBLANK_MARKER) + r") (?P<plain_base>\w+)"
+    + r"|(?P<adjacent_markers>(?:" + RULE_MARKER_PATTERN + r")+)(?P<base>\w*)"
 )
 
 
@@ -16,7 +19,13 @@ def restore(text):
         literal = match["literal"]
         if literal is not None:
             return literal
-        return RESTORE_FORMS.get((match["markers"], match["base"]), match[0])
+        if match["spaced_base"] is not None:
+            # A blank between a marker run and a word is always artificial.
+            key = (match["markers"], match["spaced_base"])
+            return RESTORE_FORMS.get(key, match[0])
+        if match["plain_base"] is not None:
+            return match["plain_base"]
+        return RESTORE_FORMS.get((match["adjacent_markers"], match["base"]), match[0])
 
     return RESTORE_PATTERN.sub(replace, text)
 

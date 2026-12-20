@@ -5,6 +5,7 @@ Run from the repository root with: python3 -m unittest discover -s tests
 import contextlib
 import io
 import json
+import re
 import unittest
 from pathlib import Path
 
@@ -37,6 +38,7 @@ ROUND_TRIP_CASES = [
     "[CAP] wörtlich",
     "Text mit [V1SG]heißen drin",
     "[ESC][CAP] schon escaped",
+    "[NOBLANK] wörtlich",
     "Wie [CAP] und [V2SG] Marker",
     "Was ist [CAP]?",
     "Wie heißt Du? [ESC]",
@@ -44,7 +46,9 @@ ROUND_TRIP_CASES = [
     # whitespace and empty input
     "  Wie heißt Du?",
     "",
-    # near-misses that must stay untouched
+    # word directly after punctuation gets [NOBLANK]
+    "Du?Ich heiße.",
+    # near-misses that must stay untouched by the rule markers
     "wie heißt du?",
     "Heißt Du?",
     "Wie heißt das?",
@@ -89,15 +93,27 @@ class GoldenNormalizeTests(unittest.TestCase):
     """Pin the exact prepared representation of the README examples."""
 
     def test_readme_examples(self):
-        self.assertEqual(normalize("Wie heißt Du?"), "[CAP]wie [V2SG]heißen Du?")
-        self.assertEqual(normalize("Ich heiße GPT."), "Ich [V1SG]heißen GPT.")
-        self.assertEqual(normalize("Was ist Dein Name?"), "[CAP]was ist Dein Name?")
+        self.assertEqual(
+            normalize("Wie heißt Du?"), "[CAP][NOBLANK] wie [V2SG] heißen Du?"
+        )
+        self.assertEqual(
+            normalize("Ich heiße GPT."), "[NOBLANK] Ich [V1SG] heißen GPT."
+        )
+        self.assertEqual(
+            normalize("Was ist Dein Name?"), "[CAP][NOBLANK] was ist Dein Name?"
+        )
+
+    def test_blank_before_every_word(self):
+        self.assertEqual(
+            normalize("Du?Ich heiße."), "[NOBLANK] Du?[NOBLANK] Ich [V1SG] heißen."
+        )
 
     def test_literal_markers_are_escaped(self):
         self.assertEqual(normalize("[CAP] wörtlich"), "[ESC][CAP] wörtlich")
         self.assertEqual(
             normalize("[ESC][CAP] x"), "[ESC][ESC][ESC][CAP] x"
         )
+        self.assertEqual(normalize("[NOBLANK] x"), "[ESC][NOBLANK] x")
 
 
 class RoundTripTests(unittest.TestCase):
@@ -118,9 +134,9 @@ class MultiLineTests(unittest.TestCase):
         "Was ist mein Name? Dein Name ist Peter."
     )
     EXPECTED = (
-        "[CAP]wie [V2SG]heißen Du? Ich [V1SG]heißen GPT.\n"
-        "[CAP]was ist Dein Name? Mein Name ist GPT.\n"
-        "[CAP]was ist mein Name? Dein Name ist Peter."
+        "[CAP][NOBLANK] wie [V2SG] heißen Du? Ich [V1SG] heißen GPT.\n"
+        "[CAP][NOBLANK] was ist Dein Name? Mein Name ist GPT.\n"
+        "[CAP][NOBLANK] was ist mein Name? Dein Name ist Peter."
     )
 
     def test_corpus_golden(self):
@@ -128,19 +144,21 @@ class MultiLineTests(unittest.TestCase):
         self.assertEqual(restore(self.EXPECTED), self.CORPUS)
 
     def test_rules_do_not_cross_line_boundaries(self):
-        self.assertEqual(normalize("Ich\nheiße"), "Ich\nheiße")
-        self.assertEqual(
-            normalize("Er sagt: heißt\nDu kommst?"), "Er sagt: heißt\nDu kommst?"
-        )
+        self.assertNotIn("[V1SG]", normalize("Ich\nheiße"))
+        self.assertNotIn("[V2SG]", normalize("Er sagt: heißt\nDu kommst?"))
+        self.assertEqual(restore(normalize("Ich\nheiße")), "Ich\nheiße")
 
 
 class PassThroughTests(unittest.TestCase):
-    """Unsupported text must pass through normalize unchanged."""
+    """Unsupported text gets no rule markers, only blank normalization."""
 
     def test_pass_through(self):
         for case in PASS_THROUGH_CASES:
             with self.subTest(case=case):
-                self.assertEqual(normalize(case), case)
+                prepared = normalize(case)
+                for marker in ("[CAP]", "[V1SG]", "[V2SG]"):
+                    self.assertNotIn(marker, prepared)
+                self.assertEqual(restore(prepared), case)
 
 
 class RestoreEdgeTests(unittest.TestCase):
@@ -150,11 +168,24 @@ class RestoreEdgeTests(unittest.TestCase):
         self.assertEqual(restore("[CAP]wie"), "Wie")
         self.assertEqual(restore("[V2SG]heißen Du?"), "heißt Du?")
         self.assertEqual(restore("[ESC][CAP]"), "[CAP]")
+        self.assertEqual(restore("[CAP][NOBLANK] wie"), "Wie")
+        self.assertEqual(restore("[V1SG] heißen"), "heiße")
+        self.assertEqual(restore("[NOBLANK] Hallo"), "Hallo")
 
     def test_unknown_sequences_preserved(self):
         self.assertEqual(restore("[CAP]"), "[CAP]")
         self.assertEqual(restore("[CAP][V2SG]heißen"), "[CAP][V2SG]heißen")
         self.assertEqual(restore("[FOO]bar"), "[FOO]bar")
+
+
+class MarkersFunctionTests(unittest.TestCase):
+    """The reserved marker list is what the BPE tokenizer must special-case."""
+
+    def test_reserved_markers(self):
+        self.assertEqual(
+            PREVIEW["wordform_pre_tokenizer_markers"](),
+            ["[CAP]", "[V1SG]", "[V2SG]", "[NOBLANK]", "[ESC]"],
+        )
 
 
 class DemoExamplesTests(unittest.TestCase):

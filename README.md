@@ -8,10 +8,10 @@ The experiment asks whether handling predictable spelling and inflection in Pyth
 
 | Original text | Prepared text |
 | --- | --- |
-| `Wie heißt Du?` | `[CAP]wie [V2SG]heißen Du?` |
-| `Ich heiße GPT.` | `Ich [V1SG]heißen GPT.` |
+| `Wie heißt Du?` | `[CAP][NOBLANK] wie [V2SG] heißen Du?` |
+| `Ich heiße GPT.` | `[NOBLANK] Ich [V1SG] heißen GPT.` |
 
-Both verb forms share the German infinitive `heißen`. `[V2SG]` and `[V1SG]` tell the converter which inflected form to restore, and `[CAP]` restores the capital `W` in `Wie`.
+Both verb forms share the German infinitive `heißen`. `[V2SG]` and `[V1SG]` tell the converter which inflected form to restore, and `[CAP]` restores the capital `W` in `Wie`. Every word is preceded by a blank so the BPE tokenizer sees the same word-start token at the beginning and in the middle of a sentence; `[NOBLANK]` marks a blank that was not in the original text so `restore` can remove it.
 
 ## Try the notebook preview
 
@@ -20,9 +20,19 @@ The preview uses Python 3.11 or newer and the standard library.
 1. Copy [01_normalize.py](preview/01_normalize.py) into the first Python cell and run it.
 2. Copy [02_restore_and_try.py](preview/02_restore_and_try.py) into the second cell and run it. It prints five prepared JSONL examples and checks that every question and answer round-trips exactly.
 
-Use `normalize(text)` and `restore(text)` on individual text fields. Multi-line text works directly: `normalize` splits on newlines and processes each line independently, so `Wie` and `Was` are handled at the start of every line and no rule crosses a line boundary. Within a line, the preview also handles the verb forms in `Ich heiße` and `heißt Du`; those verb rules only fire in exactly those contexts, so `heißt das` or a capital `Heißt Du?` stay unchanged. It preserves whitespace and escapes literal markers so they survive a round trip — the last two JSONL examples contain literal markers to show this.
+Use `normalize(text)` and `restore(text)` on individual text fields. Multi-line text works directly: `normalize` splits on newlines and processes each line independently, so `Wie` and `Was` are handled at the start of every line and no rule crosses a line boundary. Within a line, the preview also handles the verb forms in `Ich heiße` and `heißt Du`; those verb rules only fire in exactly those contexts, so `heißt das` or a capital `Heißt Du?` stay unchanged. Every word in the prepared text is preceded by a blank, so BPE tokenizes a word identically at the start and in the middle of a sentence; `[NOBLANK]` suppresses that blank where the original text had none. The preview preserves original whitespace and escapes literal markers with `[ESC]` so they survive a round trip — the last two JSONL examples contain literal markers to show this.
 
 Run the unit tests with `python3 -m unittest discover -s tests` from the repository root.
+
+## Reserved markers for the BPE tokenizer
+
+The first preview cell provides `wordform_pre_tokenizer_markers()`, the canonical list of reserved markers: `[CAP]`, `[V1SG]`, `[V2SG]`, `[NOBLANK]`, `[ESC]`. Add them to the tokenizer's special-token list so every marker keeps its own token ID and is never split by BPE merges:
+
+```python
+special_tokens = ["[PAD]", "[END]", "[CLS]", "[SEP]", "[UNK]", "[MASK]"] + wordform_pre_tokenizer_markers()
+```
+
+At inference the decoded text still contains the markers as whole tokens; `restore` then converts them back to readable text.
 
 ## How it fits into training
 
