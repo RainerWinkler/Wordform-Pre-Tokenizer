@@ -25,8 +25,8 @@ def load_preview():
 
 
 PREVIEW = load_preview()
-normalize = PREVIEW["normalize"]
-restore = PREVIEW["restore"]
+wordform_pre_tokenize = PREVIEW["wordform_pre_tokenize"]
+wordform_pre_detokenize = PREVIEW["wordform_pre_detokenize"]
 
 ROUND_TRIP_CASES = [
     # README / demo examples
@@ -89,40 +89,40 @@ PASS_THROUGH_CASES = [
 ]
 
 
-class GoldenNormalizeTests(unittest.TestCase):
+class GoldenPreTokenizeTests(unittest.TestCase):
     """Pin the exact prepared representation of the README examples."""
 
     def test_readme_examples(self):
         self.assertEqual(
-            normalize("Wie heißt Du?"), "[CAP][NOBLANK] wie [V2SG] heißen Du?"
+            wordform_pre_tokenize("Wie heißt Du?"), "[CAP][NOBLANK] wie [V2SG] heißen Du?"
         )
         self.assertEqual(
-            normalize("Ich heiße GPT."), "[NOBLANK] Ich [V1SG] heißen GPT."
+            wordform_pre_tokenize("Ich heiße GPT."), "[NOBLANK] Ich [V1SG] heißen GPT."
         )
         self.assertEqual(
-            normalize("Was ist Dein Name?"), "[CAP][NOBLANK] was ist Dein Name?"
+            wordform_pre_tokenize("Was ist Dein Name?"), "[CAP][NOBLANK] was ist Dein Name?"
         )
 
     def test_blank_before_every_word(self):
         self.assertEqual(
-            normalize("Du?Ich heiße."), "[NOBLANK] Du?[NOBLANK] Ich [V1SG] heißen."
+            wordform_pre_tokenize("Du?Ich heiße."), "[NOBLANK] Du?[NOBLANK] Ich [V1SG] heißen."
         )
 
     def test_literal_markers_are_escaped(self):
-        self.assertEqual(normalize("[CAP] wörtlich"), "[ESC][CAP] wörtlich")
+        self.assertEqual(wordform_pre_tokenize("[CAP] wörtlich"), "[ESC][CAP] wörtlich")
         self.assertEqual(
-            normalize("[ESC][CAP] x"), "[ESC][ESC][ESC][CAP] x"
+            wordform_pre_tokenize("[ESC][CAP] x"), "[ESC][ESC][ESC][CAP] x"
         )
-        self.assertEqual(normalize("[NOBLANK] x"), "[ESC][NOBLANK] x")
+        self.assertEqual(wordform_pre_tokenize("[NOBLANK] x"), "[ESC][NOBLANK] x")
 
 
 class RoundTripTests(unittest.TestCase):
-    """restore(normalize(text)) == text for every supported and edge case."""
+    """wordform_pre_detokenize(wordform_pre_tokenize(text)) == text for every supported and edge case."""
 
     def test_round_trip(self):
         for case in ROUND_TRIP_CASES:
             with self.subTest(case=case):
-                self.assertEqual(restore(normalize(case)), case)
+                self.assertEqual(wordform_pre_detokenize(wordform_pre_tokenize(case)), case)
 
 
 class MultiLineTests(unittest.TestCase):
@@ -140,13 +140,13 @@ class MultiLineTests(unittest.TestCase):
     )
 
     def test_corpus_golden(self):
-        self.assertEqual(normalize(self.CORPUS), self.EXPECTED)
-        self.assertEqual(restore(self.EXPECTED), self.CORPUS)
+        self.assertEqual(wordform_pre_tokenize(self.CORPUS), self.EXPECTED)
+        self.assertEqual(wordform_pre_detokenize(self.EXPECTED), self.CORPUS)
 
     def test_rules_do_not_cross_line_boundaries(self):
-        self.assertNotIn("[V1SG]", normalize("Ich\nheiße"))
-        self.assertNotIn("[V2SG]", normalize("Er sagt: heißt\nDu kommst?"))
-        self.assertEqual(restore(normalize("Ich\nheiße")), "Ich\nheiße")
+        self.assertNotIn("[V1SG]", wordform_pre_tokenize("Ich\nheiße"))
+        self.assertNotIn("[V2SG]", wordform_pre_tokenize("Er sagt: heißt\nDu kommst?"))
+        self.assertEqual(wordform_pre_detokenize(wordform_pre_tokenize("Ich\nheiße")), "Ich\nheiße")
 
 
 class PassThroughTests(unittest.TestCase):
@@ -155,27 +155,27 @@ class PassThroughTests(unittest.TestCase):
     def test_pass_through(self):
         for case in PASS_THROUGH_CASES:
             with self.subTest(case=case):
-                prepared = normalize(case)
+                prepared = wordform_pre_tokenize(case)
                 for marker in ("[CAP]", "[V1SG]", "[V2SG]"):
                     self.assertNotIn(marker, prepared)
-                self.assertEqual(restore(prepared), case)
+                self.assertEqual(wordform_pre_detokenize(prepared), case)
 
 
 class RestoreEdgeTests(unittest.TestCase):
-    """restore preserves marker sequences it cannot interpret."""
+    """wordform_pre_detokenize preserves marker sequences it cannot interpret."""
 
     def test_known_forms(self):
-        self.assertEqual(restore("[CAP]wie"), "Wie")
-        self.assertEqual(restore("[V2SG]heißen Du?"), "heißt Du?")
-        self.assertEqual(restore("[ESC][CAP]"), "[CAP]")
-        self.assertEqual(restore("[CAP][NOBLANK] wie"), "Wie")
-        self.assertEqual(restore("[V1SG] heißen"), "heiße")
-        self.assertEqual(restore("[NOBLANK] Hallo"), "Hallo")
+        self.assertEqual(wordform_pre_detokenize("[CAP]wie"), "Wie")
+        self.assertEqual(wordform_pre_detokenize("[V2SG]heißen Du?"), "heißt Du?")
+        self.assertEqual(wordform_pre_detokenize("[ESC][CAP]"), "[CAP]")
+        self.assertEqual(wordform_pre_detokenize("[CAP][NOBLANK] wie"), "Wie")
+        self.assertEqual(wordform_pre_detokenize("[V1SG] heißen"), "heiße")
+        self.assertEqual(wordform_pre_detokenize("[NOBLANK] Hallo"), "Hallo")
 
     def test_unknown_sequences_preserved(self):
-        self.assertEqual(restore("[CAP]"), "[CAP]")
-        self.assertEqual(restore("[CAP][V2SG]heißen"), "[CAP][V2SG]heißen")
-        self.assertEqual(restore("[FOO]bar"), "[FOO]bar")
+        self.assertEqual(wordform_pre_detokenize("[CAP]"), "[CAP]")
+        self.assertEqual(wordform_pre_detokenize("[CAP][V2SG]heißen"), "[CAP][V2SG]heißen")
+        self.assertEqual(wordform_pre_detokenize("[FOO]bar"), "[FOO]bar")
 
 
 class RestoreModelOutputTests(unittest.TestCase):
@@ -221,7 +221,7 @@ class RestoreModelOutputTests(unittest.TestCase):
     def test_model_output(self):
         for prepared, expected in self.CASES:
             with self.subTest(prepared=prepared):
-                self.assertEqual(restore(prepared), expected)
+                self.assertEqual(wordform_pre_detokenize(prepared), expected)
 
 
 class MarkersFunctionTests(unittest.TestCase):
@@ -245,20 +245,20 @@ class DemoExamplesTests(unittest.TestCase):
                 original = json.loads(line)
                 for field in ("question", "answer"):
                     self.assertEqual(
-                        restore(normalize(original[field])), original[field]
+                        wordform_pre_detokenize(wordform_pre_tokenize(original[field])), original[field]
                     )
 
 
 class ReproducibilityTests(unittest.TestCase):
     """Identical input must give byte-identical output on every run."""
 
-    def test_normalize_is_deterministic(self):
+    def test_pre_tokenize_is_deterministic(self):
         text = "Wie heißt Du? Ich heiße [CAP] und [ESC] mal."
-        self.assertEqual(normalize(text), normalize(text))
+        self.assertEqual(wordform_pre_tokenize(text), wordform_pre_tokenize(text))
 
-    def test_restore_is_deterministic(self):
-        prepared = normalize("Wie heißt Du? Ich heiße [CAP] mal.")
-        self.assertEqual(restore(prepared), restore(prepared))
+    def test_pre_detokenize_is_deterministic(self):
+        prepared = wordform_pre_tokenize("Wie heißt Du? Ich heiße [CAP] mal.")
+        self.assertEqual(wordform_pre_detokenize(prepared), wordform_pre_detokenize(prepared))
 
 
 if __name__ == "__main__":

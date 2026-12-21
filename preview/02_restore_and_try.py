@@ -15,7 +15,7 @@ RESTORE_PATTERN = re.compile(
 )
 
 
-def restore(text):
+def wordform_pre_detokenize(text):
     """Restore one text field and preserve unsupported marker sequences.
 
     Markers may appear in any order around a word when the result is
@@ -51,8 +51,8 @@ for line in example_jsonl.splitlines():
     original = json.loads(line)
     prepared = dict(original)
     for field in ("question", "answer"):
-        prepared[field] = normalize(original[field])
-        restored = restore(prepared[field])
+        prepared[field] = wordform_pre_tokenize(original[field])
+        restored = wordform_pre_detokenize(prepared[field])
         assert restored == original[field], (field, original[field], restored)
     example_count += 1
     print(json.dumps(prepared, ensure_ascii=False))

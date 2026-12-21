@@ -40,7 +40,7 @@ def add_blanks(line):
     """Put a blank in front of every word so BPE sees one uniform word start.
 
     If the original line had no whitespace before the word unit, a [NOBLANK]
-    marker is added so restore can remove the artificial blank again.
+    marker is added so wordform_pre_detokenize can remove the artificial blank again.
     """
     def insert(match):
         run, word = match.group(1), match.group(2)
@@ -55,7 +55,7 @@ def add_blanks(line):
     return WORD_UNIT_PATTERN.sub(insert, line)
 
 
-def normalize_line(line):
+def wordform_pre_tokenize_line(line):
     """Prepare one line; no rule may cross a line boundary."""
     line = re.sub(RESERVED_MARKER_PATTERN, ESCAPE_MARKER + r"\g<0>", line)
     line = CAP_PATTERN.sub(
@@ -67,6 +67,6 @@ def normalize_line(line):
     return add_blanks(line)
 
 
-def normalize(text):
+def wordform_pre_tokenize(text):
     """Prepare a text field; each line is processed independently."""
-    return "\n".join(normalize_line(line) for line in text.split("\n"))
+    return "\n".join(wordform_pre_tokenize_line(line) for line in text.split("\n"))
